@@ -47,7 +47,28 @@ class SearchResult(BaseModel):
     answer: Optional[str] = None
     metadata: dict = {}
     similarity_score: float
-    annexures: List[dict] = Field(default_factory=list, description="Associated annexures if referenced in the answer")
+    annexures: List[dict] = Field(
+        default_factory=list, description="Associated annexure table blocks"
+    )
+
+
+class AnnexureTableBlock(BaseModel):
+    """Structured annexure table block for UI display."""
+
+    annexure_id: str
+    annexure_file: str
+    annexure_label: str
+    sheet_name: str
+    financial_year: str = ""
+    department: str = ""
+    laq_num: str = ""
+    columns: List[str]
+    rows: List[Dict[str, str]]
+    total_rows: int
+    has_more: bool
+    row_range: tuple = Field(description="(start_row, end_row)")
+    laq_url: str = ""
+    annexure_url: str = ""
 
 
 class SearchResponse(BaseModel):
@@ -56,6 +77,9 @@ class SearchResponse(BaseModel):
     query: str
     results: List[SearchResult]
     total_results: int
+    top_annexures: List[dict] = Field(
+        default_factory=list, description="Top global annexure matches"
+    )
 
 
 class ChatQuery(BaseModel):
@@ -71,6 +95,9 @@ class ChatResponse(BaseModel):
     question: str
     answer: str
     sources: List[SearchResult]
+    top_annexures: List[dict] = Field(
+        default_factory=list, description="Top global annexure matches"
+    )
 
 
 class UploadResponse(BaseModel):

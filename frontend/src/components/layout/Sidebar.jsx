@@ -15,6 +15,7 @@ function Sidebar() {
     { path: '/upload', label: 'LAQ Intake' },
     { path: '/database', label: 'LAQ Repository' },
     { path: '/validation', label: 'Validation' },
+    { path: '/delete-annexures', label: 'Delete Annexures' },
   ]
 
   return (

@@ -20,6 +20,9 @@ class Config:
         default_factory=lambda: Path(os.getenv("DB_PATH", "./laq_db"))
     )
     collection_name: str = os.getenv("COLLECTION_NAME", "laqs")
+    annexure_collection_name: str = os.getenv(
+        "ANNEXURE_COLLECTION_NAME", "annexure_collection"
+    )
 
     # Model settings
     llm_model: str = os.getenv("LLM_MODEL", "mistral")
@@ -33,6 +36,10 @@ class Config:
     search_top_k: int = int(os.getenv("SEARCH_TOP_K", "10"))
     chat_top_k: int = int(os.getenv("CHAT_TOP_K", "5"))
     similarity_threshold: float = float(os.getenv("SIMILARITY_THRESHOLD", "0.3"))
+    annexure_search_top_k: int = int(os.getenv("ANNEXURE_SEARCH_TOP_K", "5"))
+    annexure_similarity_threshold: float = float(
+        os.getenv("ANNEXURE_SIMILARITY_THRESHOLD", "0.25")
+    )
 
     # Processing settings
     markdown_chunk_size: int = int(
@@ -68,8 +75,14 @@ class Config:
         if not 0 <= self.similarity_threshold <= 1:
             raise ValueError("similarity_threshold must be between 0 and 1")
 
+        if not 0 <= self.annexure_similarity_threshold <= 1:
+            raise ValueError("annexure_similarity_threshold must be between 0 and 1")
+
         if self.search_top_k < 1:
             raise ValueError("search_top_k must be >= 1")
+
+        if self.annexure_search_top_k < 1:
+            raise ValueError("annexure_search_top_k must be >= 1")
 
         if self.chat_top_k < 1:
             raise ValueError("chat_top_k must be >= 1")

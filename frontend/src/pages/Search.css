@@ -175,3 +175,98 @@
   white-space: pre-wrap;
   word-wrap: break-word;
 }
+
+/* Annexure Table Styling */
+.annexure-table-wrapper {
+  margin: 10px 0;
+}
+
+.annexure-table-wrapper.referenced {
+  border: 2px solid #1f4fa3;
+  padding: 10px;
+  border-radius: 4px;
+  background: #f8fbff;
+}
+
+.annexure-table-info {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: #1f4fa3;
+}
+
+.annexure-table-info span {
+  font-weight: 400;
+  color: #666;
+  font-size: 12px;
+}
+
+.referenced-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  background: #1f4fa3;
+  color: white;
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: 3px;
+  margin-left: 8px;
+  text-transform: uppercase;
+}
+
+.annexure-row-info {
+  font-size: 11px;
+  color: #666;
+  margin-bottom: 8px;
+  padding: 4px 8px;
+  background: #f0f0f0;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.annexure-table-container {
+  overflow-x: auto;
+  max-height: 500px;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.annexure-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.annexure-table thead {
+  background: #1f4fa3;
+  color: #ffffff;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.annexure-table th {
+  padding: 8px 10px;
+  text-align: left;
+  font-weight: 600;
+  border-right: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.annexure-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid #e0e0e0;
+  border-right: 1px solid #e0e0e0;
+}
+
+.annexure-table tbody tr:hover {
+  background: #f5f9ff;
+}
+
+.annexure-more-info {
+  font-size: 11px;
+  color: #666;
+  margin-top: 6px;
+  font-style: italic;
+  text-align: right;
+}

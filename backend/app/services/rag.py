@@ -1,7 +1,6 @@
 """RAG (Retrieval-Augmented Generation) operations for LAQ search and chat."""
 
 import json
-import math
 from typing import Dict, List, Optional, Tuple
 
 import ollama
@@ -21,7 +20,11 @@ class RAGService:
     """Handles search and chat operations for the LAQ RAG system."""
 
     def __init__(
-        self, config: Config, database: LAQDatabase, embedding_service: EmbeddingService
+        self,
+        config: Config,
+        database: LAQDatabase,
+        embedding_service: EmbeddingService,
+        annexure_database=None,
     ):
         """Initialize the RAG service.
 
@@ -33,6 +36,7 @@ class RAGService:
         self.config = config
         self.db = database
         self.embeddings = embedding_service
+        self.annexure_db = annexure_database
 
     def search(
         self,
@@ -65,7 +69,11 @@ class RAGService:
             query_embedding = self.embeddings.embed_text(formatted_query)
 
             # Search database
-            results = self.db.search(query_embedding, n_results=top_k)
+            results = self.db.search(
+                query_embedding,
+                n_results=top_k,
+                where={"type": {"$ne": "annexure"}},
+            )
 
             # Filter by relevance if requested
             if apply_threshold:
@@ -112,7 +120,6 @@ class RAGService:
                     referenced_raw=meta.get("referenced_annexures", "[]"),
                     preview_chars=800,
                 )
-                
                 # Also collect ALL available annexures for this LAQ
                 all_annexure_data = self._collect_all_annexures(
                     laq_num=meta.get("laq_num", ""),
@@ -296,7 +303,10 @@ ANSWER:"""
             return {"preview": [], "full": []}
 
         try:
-            annexures = self.db.get_annexures_for_laq(laq_num)
+            if self.annexure_db:
+                annexures = self.annexure_db.get_by_laq_num(laq_num)
+            else:
+                annexures = self.db.get_annexures_for_laq(laq_num)
         except Exception:
             return {"preview": [], "full": []}
 
@@ -313,12 +323,11 @@ ANSWER:"""
         # Map normalized label -> document text (keep original too)
         label_docs = {}
         for idx, meta in enumerate(annexures.get("metadatas", [])):
-            if meta.get("type") == "annexure":
-                label = meta.get("annexure_label", "")
-                doc_text = annexures.get("documents", [[]])[idx]
-                if label:
-                    label_docs[_norm(label)] = doc_text
-                    label_docs[label] = doc_text
+            label = meta.get("annexure_label", "")
+            doc_text = annexures.get("documents", [[]])[idx]
+            if label:
+                label_docs[_norm(label)] = doc_text
+                label_docs[label] = doc_text
 
         preview: List[str] = []
         full: List[str] = []
@@ -341,7 +350,10 @@ ANSWER:"""
         Returns a dict with preview (truncated) and full content lists.
         """
         try:
-            annexures = self.db.get_annexures_for_laq(laq_num)
+            if self.annexure_db:
+                annexures = self.annexure_db.get_by_laq_num(laq_num)
+            else:
+                annexures = self.db.get_annexures_for_laq(laq_num)
         except Exception:
             return {"preview": [], "full": []}
 
@@ -349,12 +361,11 @@ ANSWER:"""
         full: List[str] = []
         
         for idx, meta in enumerate(annexures.get("metadatas", [])):
-            if meta.get("type") == "annexure":
-                label = meta.get("annexure_label", "")
-                doc_text = annexures.get("documents", [[]])[idx]
-                if label and doc_text:
-                    preview.append(f"Annexure {label}:\n{doc_text[:preview_chars]}")
-                    full.append(f"Annexure {label}:\n{doc_text}")
+            label = meta.get("annexure_label", "")
+            doc_text = annexures.get("documents", [[]])[idx]
+            if label and doc_text:
+                preview.append(f"Annexure {label}:\n{doc_text[:preview_chars]}")
+                full.append(f"Annexure {label}:\n{doc_text}")
         
         return {"preview": preview, "full": full}
 

@@ -27,6 +27,53 @@ function Search() {
     }
   }
 
+  // Helper function to render annexure table
+  const renderAnnexureTable = (annexure) => {
+    if (!annexure.rows || !annexure.columns) return null
+    
+    const rowCount = annexure.rows.length
+    const totalRows = annexure.total_rows || rowCount
+    const isReferenced = annexure.is_referenced
+    
+    return (
+      <div className={`annexure-table-wrapper ${isReferenced ? 'referenced' : ''}`}>
+        <div className="annexure-table-info">
+          <strong>{annexure.annexure_label || annexure.annexure_id}</strong>
+          {isReferenced && <span className="referenced-badge">Referenced in LAQ</span>}
+          {annexure.sheet_name && <span> - Sheet: {annexure.sheet_name}</span>}
+          {annexure.financial_year && <span> - FY: {annexure.financial_year}</span>}
+          {annexure.department && <span> - Dept: {annexure.department}</span>}
+          {annexure.laq_num && <span> - LAQ: {annexure.laq_num}</span>}
+        </div>
+        <div className="annexure-row-info">
+          Showing {rowCount} row{rowCount !== 1 ? 's' : ''}
+          {annexure.row_range && ` (Row ${annexure.row_range[0]} to ${annexure.row_range[1]})`}
+          {annexure.has_more && ` - ${totalRows - rowCount} more available`}
+        </div>
+        <div className="annexure-table-container">
+          <table className="annexure-table">
+            <thead>
+              <tr>
+                {annexure.columns.map((col, idx) => (
+                  <th key={idx}>{col}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {annexure.rows.map((row, rowIdx) => (
+                <tr key={rowIdx}>
+                  {annexure.columns.map((col, colIdx) => (
+                    <td key={colIdx}>{row[col] || ''}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="search-page">
       <form onSubmit={handleSearch} className="search-form">
@@ -89,22 +136,11 @@ function Search() {
                     <div className="result-annexures">
                       <div className="annexure-header">
                         <HiDocumentText />
-                        <span>Attached Annexures</span>
+                        <span>Linked Annexures ({result.annexures.length})</span>
                       </div>
                       {result.annexures.map((annexure, annexIdx) => (
                         <div key={annexIdx} className="annexure-item">
-                          <div className="annexure-label">
-                            <strong>Annexure {annexure.label}:</strong>
-                          </div>
-                          {annexure.metadata && (
-                            <div className="annexure-meta">
-                              Annexure File: {annexure.metadata.annexure_file || 'N/A'}
-                            </div>
-                          )}
-                          <div className="annexure-content">
-                            {/* Display as formatted table/text */}
-                            <pre>{annexure.content}</pre>
-                          </div>
+                          {renderAnnexureTable(annexure)}
                         </div>
                       ))}
                     </div>

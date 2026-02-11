@@ -66,6 +66,24 @@ export const getAllLAQs = async () => {
   return response.data;
 };
 
+// Annexure management
+export const getAnnexuresForLaq = async (laqNumber) => {
+  const response = await api.get(`/api/annexure/${encodeURIComponent(laqNumber)}`);
+  return response.data;
+};
+
+export const deleteAnnexuresByLaq = async (laqNumber) => {
+  const response = await api.delete(`/api/annexure/${encodeURIComponent(laqNumber)}`);
+  return response.data;
+};
+
+export const deleteAnnexureByLabel = async (laqNumber, annexureLabel) => {
+  const response = await api.delete(`/api/annexure/${encodeURIComponent(laqNumber)}`, {
+    params: { annexure_label: annexureLabel },
+  });
+  return response.data;
+};
+
 // Health Check
 export const healthCheck = async () => {
   const response = await api.get('/api/health');

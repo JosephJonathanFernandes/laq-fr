@@ -5,7 +5,7 @@ import re
 from typing import Dict, List, Optional, Tuple
 
 from app.services.config import Config
-from app.services.database import DatabaseError, LAQDatabase
+from app.services.database import AnnexureDatabase, DatabaseError, LAQDatabase
 
 
 class ValidationError(Exception):
@@ -25,6 +25,7 @@ class ValidationService:
         """
         self.config = config
         self.db = LAQDatabase(config)
+        self.annexure_db = AnnexureDatabase(config)
 
     def validate_laq_annexure_references(self, laq_number: str, pdf_name: str) -> Dict:
         """Validate that annexures referenced in LAQ answers exist in the database.
@@ -61,7 +62,7 @@ class ValidationService:
             )
 
             # Get available annexures for this LAQ
-            annexure_results = self.db.get_annexures_for_laq(laq_number)
+            annexure_results = self.annexure_db.get_by_laq_num(laq_number)
 
             # Extract referenced annexures from LAQ answers
             referenced_annexures = set()
@@ -300,9 +301,7 @@ class ValidationService:
                     pass
 
             # Get available annexures
-            annexure_results = self.db.collection.get(
-                where={"type": "annexure"}, include=["metadatas"]
-            )
+            annexure_results = self.annexure_db.collection.get(include=["metadatas"])
 
             available_annexures = set()
             for metadata in annexure_results.get("metadatas", []):

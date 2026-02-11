@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import chromadb
+from chromadb.config import Settings
 from chromadb.api.models.Collection import Collection
 
 from app.services.config import Config
@@ -30,7 +31,10 @@ class LAQDatabase:
         """
         self.config = config
         try:
-            self.client = chromadb.PersistentClient(path=str(config.db_path))
+            self.client = chromadb.PersistentClient(
+                path=str(config.db_path),
+                settings=Settings(anonymized_telemetry=False),
+            )
             self.collection = self.client.get_or_create_collection(
                 name=config.collection_name, metadata={"hnsw:space": "cosine"}
             )
@@ -217,7 +221,10 @@ class LAQDatabase:
         return [lbl.strip() for lbl in labels]
 
     def search(
-        self, query_embedding: List[float], n_results: Optional[int] = None
+        self,
+        query_embedding: List[float],
+        n_results: Optional[int] = None,
+        where: Optional[Dict] = None,
     ) -> Dict:
         """Search for similar Q&A pairs.
 
@@ -238,6 +245,7 @@ class LAQDatabase:
             results = self.collection.query(
                 query_embeddings=[query_embedding],
                 n_results=n_results,
+                where=where,
                 include=["distances", "metadatas", "documents"],
             )
             return results
@@ -370,3 +378,204 @@ class LAQDatabase:
         except Exception as e:
             print(f"⚠️ Error getting PDF Q&A count: {e}")
             return 0
+
+
+class AnnexureDatabase:
+    """Manages a dedicated ChromaDB collection for annexure row chunks."""
+
+    def __init__(self, config: Config):
+        self.config = config
+        try:
+            self.client = chromadb.PersistentClient(
+                path=str(config.db_path),
+                settings=Settings(anonymized_telemetry=False),
+            )
+            self.collection: Collection = self.client.get_or_create_collection(
+                name=config.annexure_collection_name,
+                metadata={"hnsw:space": "cosine"},
+            )
+        except Exception as e:
+            raise DatabaseError(f"Failed to initialize annexure database: {e}") from e
+
+    def store_row_chunks(
+        self,
+        annexure_id: str,
+        chunk_texts: List[str],
+        metadatas: List[Dict],
+        embeddings: List[List[float]],
+    ) -> List[str]:
+        """Store annexure rows as individual vector entries.
+
+        Returns list of stored document IDs.
+        """
+        if not (len(chunk_texts) == len(metadatas) == len(embeddings)):
+            raise ValueError("chunk_texts, metadatas, embeddings must align")
+
+        ids: List[str] = []
+        for idx, _ in enumerate(chunk_texts, 1):
+            base_id = f"{annexure_id}_{idx}"
+            doc_id = base_id
+            suffix = 1
+            while self._id_exists(doc_id):
+                suffix += 1
+                doc_id = f"{base_id}_{suffix}"
+            ids.append(doc_id)
+
+        try:
+            self.collection.add(
+                ids=ids,
+                embeddings=embeddings,
+                metadatas=metadatas,
+                documents=chunk_texts,
+            )
+        except Exception as e:
+            raise DatabaseError(f"Failed to store annexure rows: {e}") from e
+
+        return ids
+
+    def search(
+        self,
+        query_embedding: List[float],
+        n_results: Optional[int] = None,
+        where: Optional[Dict] = None,
+    ) -> Dict:
+        """Semantic search within annexure rows."""
+        if n_results is None:
+            n_results = self.config.annexure_search_top_k
+
+        try:
+            return self.collection.query(
+                query_embeddings=[query_embedding],
+                n_results=n_results,
+                where=where,
+                include=["distances", "metadatas", "documents"],
+            )
+        except Exception as e:
+            raise DatabaseError(f"Annexure search failed: {e}") from e
+
+    def filter_by_relevance(
+        self, results: Dict, threshold: Optional[float] = None
+    ) -> Tuple[List, List, List, List]:
+        """Filter annexure search results by similarity threshold."""
+        if threshold is None:
+            threshold = self.config.annexure_similarity_threshold
+
+        if not results.get("ids") or not results["ids"][0]:
+            return [], [], [], []
+
+        filtered_ids: List[str] = []
+        filtered_distances: List[float] = []
+        filtered_metadatas: List[Dict] = []
+        filtered_documents: List[str] = []
+
+        for i, (doc_id, dist) in enumerate(
+            zip(results["ids"][0], results["distances"][0])
+        ):
+            similarity = 1 - dist
+            if similarity >= threshold:
+                filtered_ids.append(doc_id)
+                filtered_distances.append(dist)
+                filtered_metadatas.append(results["metadatas"][0][i])
+                if results.get("documents"):
+                    filtered_documents.append(results["documents"][0][i])
+
+        return filtered_ids, filtered_distances, filtered_metadatas, filtered_documents
+
+    def get_by_laq_num(self, laq_num: str) -> Dict:
+        """Fetch annexure rows tied to a LAQ number."""
+        try:
+            return self.collection.get(
+                where={"laq_num": str(laq_num)}, include=["metadatas", "documents"]
+            )
+        except Exception as e:
+            raise DatabaseError(f"Failed to fetch annexures for LAQ {laq_num}: {e}")
+
+    def annexure_exists(self, laq_num: str, annexure_label: str) -> bool:
+        """Check if an annexure (by label) is already stored for a LAQ."""
+        try:
+            result = self.collection.get(
+                where={
+                    "$and": [
+                        {"laq_num": str(laq_num)},
+                        {"annexure_label": annexure_label},
+                    ]
+                }
+            )
+            return bool(result.get("ids"))
+        except Exception as e:
+            raise DatabaseError(f"Failed to check annexure existence: {e}") from e
+
+    def _id_exists(self, doc_id: str) -> bool:
+        try:
+            result = self.collection.get(ids=[doc_id])
+            return len(result.get("ids", [])) > 0
+        except Exception:
+            return False
+
+    def delete_annexures_for_laq(self, laq_num: str) -> int:
+        """Delete ALL annexures for a specific LAQ.
+        
+        Args:
+            laq_num: LAQ number whose annexures to delete
+            
+        Returns:
+            Number of annexure rows deleted
+            
+        Raises:
+            DatabaseError: If deletion fails
+        """
+        try:
+            # Get all annexure IDs for this LAQ
+            results = self.collection.get(
+                where={"laq_num": str(laq_num)},
+                include=[]
+            )
+            
+            ids_to_delete = results.get("ids", [])
+            if not ids_to_delete:
+                return 0
+            
+            # Delete all matching documents
+            self.collection.delete(ids=ids_to_delete)
+            return len(ids_to_delete)
+            
+        except Exception as e:
+            raise DatabaseError(f"Failed to delete annexures for LAQ {laq_num}: {e}") from e
+
+    def delete_annexure_by_label(self, laq_num: str, annexure_label: str) -> int:
+        """Delete a specific annexure by label for a LAQ.
+        
+        Args:
+            laq_num: LAQ number
+            annexure_label: Label of the annexure to delete
+            
+        Returns:
+            Number of rows deleted
+            
+        Raises:
+            DatabaseError: If deletion fails
+        """
+        try:
+            # Get all annexure rows matching this label and LAQ
+            results = self.collection.get(
+                where={
+                    "$and": [
+                        {"laq_num": str(laq_num)},
+                        {"annexure_label": annexure_label},
+                    ]
+                },
+                include=[]
+            )
+            
+            ids_to_delete = results.get("ids", [])
+            if not ids_to_delete:
+                return 0
+            
+            # Delete all matching documents
+            self.collection.delete(ids=ids_to_delete)
+            return len(ids_to_delete)
+            
+        except Exception as e:
+            raise DatabaseError(
+                f"Failed to delete annexure '{annexure_label}' for LAQ {laq_num}: {e}"
+            ) from e

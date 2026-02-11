@@ -3,7 +3,7 @@
 from fastapi import APIRouter, HTTPException, Query
 
 from app.services.config import Config
-from app.services.database import DatabaseError, LAQDatabase
+from app.services.database import AnnexureDatabase, DatabaseError
 
 router = APIRouter()
 
@@ -16,8 +16,8 @@ async def list_annexures(laq_number: str = Query(..., alias="laq_number")) -> di
     """
     try:
         config = Config()
-        db = LAQDatabase(config)
-        annexures = db.get_annexures_for_laq(laq_number)
+        db = AnnexureDatabase(config)
+        annexures = db.get_by_laq_num(laq_number)
         metadatas = annexures.get("metadatas", []) or []
         documents = annexures.get("documents", []) or []
 
@@ -26,10 +26,13 @@ async def list_annexures(laq_number: str = Query(..., alias="laq_number")) -> di
             results.append(
                 {
                     "annexure_label": meta.get("annexure_label"),
-                    "pdf": meta.get("pdf"),
+                    "annexure_id": meta.get("annexure_id"),
                     "laq_num": meta.get("laq_num"),
+                    "sheet_name": meta.get("sheet_name"),
+                    "row_number": meta.get("row_number"),
                     "length": len(doc) if isinstance(doc, str) else 0,
                     "document": doc,
+                    "metadata": meta,
                 }
             )
 
